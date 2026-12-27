@@ -1,0 +1,7 @@
+/dist/
+__pycache__/
+*.py[cod]
+*.bin
+*.zip
+*.log
+.venv/
