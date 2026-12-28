@@ -10,6 +10,14 @@
 
 *图中两个开关均已开启。每次重新加载后，它们默认关闭。*
 
+## 0.14.0 的相机控制与四肢活动范围
+
+把视角转到角色侧面，按住 **Alt + F**，用鼠标左键左右拖动脚部。默认情况下，拖动方向跟随相机。在 **F7** 面板中启用 **Bend parent chain** 后，膝盖或手肘会随之弯曲，髋部或肩部保持固定。手脚能移动多远取决于估算的骨段长度。头发和单个关节仍有安全距离限制。
+
+无法读取相机数据时，拖动会暂停。按住 **Alt + F** 并按 **R** 可手动切换方向。按 **F10** 可恢复相机模式，同时重置两个开关。
+
+**从 0.13.0 升级**时，请运行新版安装器，扫描原始角色模组目录，核对变更后选择 **Apply patch**。原有的 0.13 版角色补丁和骨骼链数据仍然兼容。请勿用手动安装包中的空白文件覆盖本机的 `Chains13.buf` 和 `BoneMap.buf`。
+
 ## 快速安装
 
 需要 Windows、已配置 WWMI 的 XXMI Launcher、兼容的角色模组，以及带 Tkinter 的 Python 3.10 或更高版本。安装器只使用 Python 标准库，界面为英文。
@@ -27,7 +35,7 @@
 | 操作 | 功能 |
 | --- | --- |
 | 按住 **Alt + F** 并用左键拖动 | 选取并拖动骨骼 |
-| 按住 **Alt + F** 时按 **R** | 切换水平拖动方向 |
+| 按住 **Alt + F** 时按 **R** | 依次切换 +X、+Y、−X、−Y，然后回到相机模式 |
 | 按住 **Alt + V** 并用左键拖动 | 使用表面拖动模式 |
 | **F7** | 打开或关闭控制面板与实时曲线 |
 | **Ctrl + F7** | 固定或取消固定曲线 |
@@ -52,7 +60,7 @@
 
 ## 手动安装与源码
 
-可选的 **[运行文件 ZIP](https://github.com/levox00/WWMI-BoneGrab/releases/download/v0.13.0/WWMI-BoneGrab-v0.13.0.zip)** 包含 `BoneGrab`、`PullAndGrab` 和 `00_ChestMotion`。首次手动安装时将这三个目录直接解压到 `WWMI/Mods`。使用 IMM 时尤其要避免重复安装。新角色模组仍需使用补丁工具。公开版附带空白数据表，骨骼链会在本机生成。
+可选的 **[运行文件 ZIP](https://github.com/levox00/WWMI-BoneGrab/releases/download/v0.14.0/WWMI-BoneGrab-v0.14.0.zip)** 包含 `BoneGrab`、`PullAndGrab` 和 `00_ChestMotion`。首次手动安装时将这三个目录直接解压到 `WWMI/Mods`。使用 IMM 时尤其要避免重复安装。新角色模组仍需使用补丁工具。公开版附带空白数据表，骨骼链会在本机生成。
 
 仓库提供[模组文件](mod/)、[单文件补丁工具](WWMI_Setup.py)和[构建脚本](build.py)。在仓库根目录运行 `python build.py`，即可在 `dist/` 生成安装器、运行文件 ZIP 和 SHA-256 校验值。修改运行文件后可用 `python build.py --refresh` 更新内置副本。运行 `python tests/smoke.py` 可在临时目录测试安装包与备份逻辑。
 

@@ -21,7 +21,7 @@ class SetupTests(unittest.TestCase):
 
     def test_public_package(self):
         payload = self.api["package"]()
-        self.assertEqual(len(payload), 20)
+        self.assertEqual(len(payload), 21)
         for key, data in payload.items():
             path = ROOT / "mod" / key.replace("ChestMotion/", "00_ChestMotion/")
             self.assertEqual(data, path.read_bytes(), key)

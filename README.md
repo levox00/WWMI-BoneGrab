@@ -10,6 +10,14 @@ Hold **Alt + F** and drag a visible strand of hair, fingertip or sleeve on a com
 
 *The preview shows both switches enabled. They start off after a reload.*
 
+## Camera controls and limb reach in 0.14.0
+
+Try a side view. Hold **Alt + F** and drag a foot sideways with the left mouse button. By default, the drag follows the camera. Enable **Bend parent chain** in **F7** to bend the knee or elbow while keeping the hip or shoulder anchored. The estimated joint lengths determine how far the limb can reach. Hair and single joints keep their safety limit.
+
+If camera data is unavailable, movement pauses. Press **R** while holding **Alt + F** to try a manual axis. **F10** returns to camera mode and resets both switches.
+
+**Upgrading from 0.13.0?** Run the new installer, scan your original skin folder, review the changes and select **Apply patch**. Existing 0.13 skin hooks and chain tables are compatible. Avoid overwriting your local `Chains13.buf` and `BoneMap.buf` with the empty tables in the manual ZIP.
+
 ## Start here
 
 Use Windows, XXMI Launcher with WWMI already set up, a compatible WWMI skin and Python 3.10 or newer with Tkinter. The installer uses only the Python standard library. The interface is in English.
@@ -27,7 +35,7 @@ Start with a short sideways drag near the middle of a clearly visible strand. **
 | Control | Action |
 | --- | --- |
 | Hold **Alt + F** + left drag | Pick and drag a bone |
-| **R** while holding **Alt + F** | Cycle the horizontal pull direction |
+| **R** while holding **Alt + F** | Cycle through +X, +Y, −X, −Y and back to camera mode |
 | Hold **Alt + V** + left drag | Use the surface grab tool |
 | **F7** | Open or close the controls and live graph |
 | **Ctrl + F7** | Pin or unpin the graph |
@@ -52,7 +60,7 @@ The first scan saves INIs under `%LOCALAPPDATA%\PullGrab\Backups`. Later scans a
 
 ## Manual runtime and source
 
-The optional **[runtime ZIP](https://github.com/levox00/WWMI-BoneGrab/releases/download/v0.13.0/WWMI-BoneGrab-v0.13.0.zip)** contains `BoneGrab`, `PullAndGrab` and `00_ChestMotion`. For a clean manual install, extract these folders directly into `WWMI/Mods`. Avoid duplicate installations, especially when using IMM. New skins still need the patcher. The public tables start empty and the patcher builds chains locally.
+The optional **[runtime ZIP](https://github.com/levox00/WWMI-BoneGrab/releases/download/v0.14.0/WWMI-BoneGrab-v0.14.0.zip)** contains `BoneGrab`, `PullAndGrab` and `00_ChestMotion`. For a clean manual install, extract these folders directly into `WWMI/Mods`. Avoid duplicate installations, especially when using IMM. New skins still need the patcher. The public tables start empty and the patcher builds chains locally.
 
 The repository includes the [mod files](mod/), the [standalone patcher](WWMI_Setup.py) and [build script](build.py). Run `python build.py` from the repository root to produce the installer, runtime ZIP and SHA-256 checksums in `dist/`. Use `python build.py --refresh` after editing the runtime to refresh the embedded copy. Run `python tests/smoke.py` to check the package and backup logic in a temporary directory.
 

@@ -20,7 +20,8 @@ FILES = (
     "BoneGrab/BoneLock09.hlsl",
     "BoneGrab/BoneMap.buf",
     "BoneGrab/BonePick07.hlsl",
-    "BoneGrab/BonePose13.hlsl",
+    "BoneGrab/BonePose14.hlsl",
+    "BoneGrab/BoneCamera14.hlsl",
     "BoneGrab/Bones.ini",
     "BoneGrab/Chains13.buf",
     "BoneGrab/Hint09.hlsl",
@@ -65,7 +66,7 @@ def build():
     if "--refresh" in sys.argv:
         src.write_bytes(source.encode())
     OUT.mkdir(exist_ok=True)
-    outputs = {"WWMI_Setup.py": source.encode(), "WWMI-BoneGrab-v0.13.0.zip": archive(files)}
+    outputs = {"WWMI_Setup.py": source.encode(), "WWMI-BoneGrab-v0.14.0.zip": archive(files)}
     for name, data in outputs.items():
         (OUT / name).write_bytes(data)
     checks = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in outputs.items())

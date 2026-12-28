@@ -2,6 +2,7 @@
 Texture1D<float4> Params:register(t120);
 cbuffer LocalPose:register(b8) {float4 localRows[768];}
 Buffer<float4> Merged:register(t45);
+Buffer<float4> Camera:register(t48);
 Buffer<float4> Lock:register(t46);
 RWBuffer<float4> OutPose:register(u6);
 // Each bit denotes one joint of one merged or local palette. Only isolated hair
@@ -177,12 +178,128 @@ float3 turn(float3 v,float3 axis,float angle){
     float s,c; sincos(angle,s,c);
     return v*c+cross(axis,v)*s+axis*(dot(axis,v)*(1-c));
 }
+// Rotate all rows about a joint without scaling the weighted mesh.
+float3 perpendicular(float3 v) {
+    return normalize(cross(v,abs(v.z)<.85?float3(0,0,1):float3(1,0,0)));
+}
+float4 arcRotation(float3 from,float3 to) {
+    float3 axis=cross(from,to);
+    float s=length(axis), c=dot(from,to);
+    if(s<1.e-6) return float4(perpendicular(from),c<0?3.14159265:0);
+    return float4(axis/s,atan2(s,c));
+}
+float3 rotated(float3 v,float4 r) {return turn(v,r.xyz,r.w);}
+void transformJoint(float3 oldPivot,float3 newPivot,float4 r,
+                    inout float4 a,inout float4 b,inout float4 c) {
+    float3 t=rotated(float3(a.w,b.w,c.w)-oldPivot,r)+newPivot;
+    float3 x=rotated(float3(a.x,b.x,c.x),r);
+    float3 y=rotated(float3(a.y,b.y,c.y),r);
+    float3 z=rotated(float3(a.z,b.z,c.z),r);
+    a=float4(x.x,y.x,z.x,t.x);
+    b=float4(x.y,y.y,z.y,t.y);
+    c=float4(x.z,y.z,z.z,t.z);
+}
+
+// Two rigid spans about the animated elbow/knee. Keep twist and accessory
+// joints on their original span. Only the picked side can reach this path.
+void solveLimb(uint p,uint k,uint id,uint root,uint region,bool merged,uint bones,
+               float3 drag,float3 startPos,float3 endPos,
+               inout float4 a,inout float4 b,inout float4 c) {
+    float3 chord=endPos-startPos;
+    float span=length(chord);
+    float3 aim=chord+drag;
+    float reach=length(aim);
+    float3 dir=reach>.0001?aim/reach:chord/span;
+    float best=1.e10;
+    uint joint=root,j=k;
+    float3 mid=startPos;
+    // Aim near the anatomical hinge, not an arbitrary twist bone halfway
+    // down a short upper-arm grab. Centres are estimated from skin weights.
+    float3 restRoot=asfloat(uint3(Hierarchy[p+5*root+2],Hierarchy[p+5*root+3],Hierarchy[p+5*root+4]));
+    float hinge=(region>=3u?.43:.27)*abs(restRoot.z);
+    [loop] for(uint h=0;h<48 && j!=root;h++){
+        uint up=info(p,j)&2047u;
+        if(!up || up>bones)return;
+        j=up-1;
+        if(j==root)break;
+        uint o=p+5*j+2;
+        float3 rest=asfloat(uint3(Hierarchy[o],Hierarchy[o+1],Hierarchy[o+2]));
+        float dist=length(rest-restRoot);
+        float3 candidate=centre(p,j,merged);
+        float l=length(candidate-startPos), r=length(endPos-candidate);
+        float score=abs(dist-hinge);
+        if(l>.05 && r>.05 && l+r<240 && score<best){
+            best=score; joint=j; mid=candidate;
+        }
+    }
+    if(j!=root)return;
+    if(joint==root){
+        transformJoint(startPos,startPos,arcRotation(chord/span,dir),a,b,c);
+        return;
+    }
+    // Give the final finger/toe link its own rotation. The base of this
+    // link must lie in the two-span reach shell around the hip/shoulder.
+    uint tipBase=(info(p,k)&2047u)-1u;
+    float3 basePos=centre(p,tipBase,merged), tip=endPos-basePos;
+    float t=length(tip), outer=length(mid-startPos)+length(basePos-mid);
+    float inner=abs(length(mid-startPos)-length(basePos-mid));
+    bool terminal=tipBase!=joint && t>.05 && t<.16*abs(restRoot.z) &&
+                  length(basePos-mid)>.05 && length(basePos-startPos)>.1;
+    float3 tipNew=tip;
+    if(terminal){
+        float3 v0=tip/t;
+        float3 wanted=tip+drag;
+        float4 localRot=arcRotation(v0,length(wanted)>.001?normalize(wanted):v0);
+        localRot.w*=.45;
+        float3 facing=rotated(v0,localRot);
+        float radius=clamp(reach,max(.001,max(inner-t,t-outer)),outer+t);
+        float divisor=2.*radius*t;
+        float lo=clamp((radius*radius+t*t-outer*outer)/divisor,-1.,1.);
+        float hi=clamp((radius*radius+t*t-inner*inner)/divisor,lo,1.);
+        float cosine=reach>=outer+t?1.:clamp(dot(facing,dir),lo,hi);
+        float3 tangent=facing-dir*dot(facing,dir);
+        if(dot(tangent,tangent)<1.e-8)tangent=perpendicular(dir);
+        tipNew=t*(cosine*dir+sqrt(max(0.,1.-cosine*cosine))*normalize(tangent));
+        aim=dir*radius-tipNew;
+        reach=length(aim);
+        endPos=basePos;
+        chord=endPos-startPos;
+        span=length(chord);
+        dir=reach>.0001?aim/reach:chord/span;
+    }
+    float3 upper=mid-startPos, lower=endPos-mid;
+    float u=length(upper), v=length(lower);
+    float d=clamp(reach,max(.0001,abs(u-v)),u+v);
+    float along=clamp((d*d+(u-v)*(u+v))/(2*d),-u,u);
+    float height=sqrt(max(0.,(u-along)*(u+along)));
+    if(reach>=u+v){along=u;height=0;}
+    float3 initial=chord/span;
+    float3 pole=upper-initial*dot(initial,upper);
+    // Keep the animated bend plane as the target moves. Give a perfectly
+    // straight chain a stable knee/elbow side when it first contracts.
+    if(dot(pole,pole)<1.e-6){
+        float3 pref=float3(0,region>=3u?1.:-1.,0);
+        pole=pref-initial*dot(pref,initial);
+        if(dot(pole,pole)<1.e-6)pole=perpendicular(initial);
+    }
+    pole=rotated(normalize(pole),arcRotation(initial,dir));
+    float3 upperNew=dir*along+pole*height;
+    float3 lowerNew=dir*d-upperNew;
+    if(terminal && containsJoint(p,k,id)){
+        transformJoint(basePos,startPos+dir*d,arcRotation(tip/t,tipNew/t),a,b,c);
+    }else if(id!=joint && containsJoint(p,joint,id)){
+        transformJoint(mid,startPos+upperNew,arcRotation(lower/v,normalize(lowerNew)),a,b,c);
+    }else{
+        transformJoint(startPos,startPos,arcRotation(upper/u,normalize(upperNew)),a,b,c);
+    }
+}
+
 // Start at the selected point and accumulate rotated segments towards the fixed anchor.
 // Adjacent centres retain their distance, including when the rest pose is already bent.
-void bend(uint model,uint k,uint id,uint flags,bool merged,uint bones,float3 drag,
+void bend(uint page,uint k,uint id,uint flags,bool merged,uint bones,float3 drag,
           inout float4 a,inout float4 b,inout float4 c){
 
-    uint p=(flags&12u)?findPage(model):0;
+    uint p=(flags&12u)?page:0;
     uint source=p?info(p,k):0;
     uint region=source>>21u;
     if(region==7u && (flags&12u)==12u && (Hierarchy[p+5*k+1]&0x100000u)!=0u){
@@ -212,6 +329,10 @@ void bend(uint model,uint k,uint id,uint flags,bool merged,uint bones,float3 dra
     float3 chord=endPos-startPos;
     float span=length(chord);
     if(!(span>.05 && span<230))return;
+    if(parents && region>=1u && region<=4u){
+        solveLimb(p,k,id,root,region,merged,bones,drag,startPos,endPos,a,b,c);
+        return;
+    }
     // Hair may double back. Walk along the animated strand instead of
     // projecting its intermediate joints onto a straight line.
     float arc=0, walked=0;
@@ -295,13 +416,36 @@ void main(uint3 tid:SV_DispatchThreadID){
     if(hit.x==ctl.x && hit.w>.5 && hit.y>=1 && hit.y<=1024 && (id==picked || (flags&12u)!=0u)){
         float3 lens=float3(dot(a.xyz,a.xyz),dot(b.xyz,b.xyz),dot(c.xyz,c.xyz));
         if(all(lens>.04) && all(lens<9)){
+            uint model=(uint)ctl.x;
+            bool merged=ctl.w>.5;
+            uint bones=min(size/3u,merged?1024u:256u);
+            uint p=(flags&28u)?findPage(model):0;
+            uint source=p && picked<bones?info(p,picked):0;
+            uint region=source>>21u;
+            bool limb=region>=1u && region<=4u && (flags&8u)!=0 && (source&2047u)!=0;
             float2 d=ctl.yz;
-            float3 state=Params[243].yzw;
-            if(state.x>0) d*=returnFactor(flexibility((uint)ctl.x,picked),length(d),state);
-            d*=min(1.0,18.0*rsqrt(max(dot(d,d),1.e-8)));
             uint axis=flags&3u;
             float3 drag=float3(axis==0?d.x:axis==2?-d.x:0.,axis==1?d.x:axis==3?-d.x:0.,d.y);
-            if(dot(d,d)>1.e-12) bend((uint)ctl.x,picked,id,flags,ctl.w>.5,size/3u,drag,a,b,c);
+            if((flags&16u)!=0){
+                float4 right=Camera[0], up=Camera[1], depthRow=Camera[2];
+                float2 view=Params[244].xy;
+                float age=view.y-up.w;
+                if(age<0)age+=65536.;
+                float depth=depthRow.w;
+                if(source)depth+=dot(centre(p,picked,merged),depthRow.xyz);
+                // Only consume the selected model's current or preceding draw.
+                if(right.w==ctl.x && age<=1. && depth>.01 && depth<1.e6 && view.x>.01)
+                    drag=(right.xyz*(d.x/view.x)+up.xyz*d.y)*(depth/52.);
+                else drag=0;
+            }
+            // Unconstrained single joints have no anatomical stop. Retain the
+            // original guard for them and for hair. IK uses actual reach.
+            if(!limb)drag*=min(1.0,18.0*rsqrt(max(dot(drag,drag),1.e-8)));
+            float3 state=Params[243].yzw;
+            if(state.x>0)drag*=returnFactor(flexibility(model,picked),length(drag),state);
+            if(!limb)drag*=min(1.0,18.0*rsqrt(max(dot(drag,drag),1.e-8)));
+            if(picked<bones && dot(drag,drag)>1.e-12)
+                bend(p,picked,id,flags,merged,bones,drag,a,b,c);
         }
     }
     OutPose[base]=a;OutPose[base+1]=b;OutPose[base+2]=c;
